@@ -921,6 +921,8 @@ class TaskConfig:
                         del_path = ospath.join(dirpath, file_)
                         try:
                             await remove(del_path)
+                        except FileNotFoundError:
+                            pass
                         except Exception:
                             self.is_cancelled = True
         return t_path if self.is_file and code == 0 else dl_path

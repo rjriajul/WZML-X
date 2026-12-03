@@ -1,8 +1,8 @@
 from aioshutil import rmtree as aiormtree, move
 from asyncio import create_subprocess_exec, wait_for
-from asyncio.subprocess import PIPE
+from asyncio.subprocess import DEVNULL, PIPE
 from psutil import disk_usage
-from os import path as ospath, readlink, walk
+from os import environ, path as ospath, readlink, walk
 from re import I, escape, search as re_search, split as re_split
 from shlex import quote
 
@@ -359,7 +359,52 @@ class SevenZ:
         self._processed_bytes = 0
         self._percentage = "0%"
 
+    async def _hatchzip(self, f_path, t_path, pswd):
+        total = await aiopath.getsize(f_path)
+        self._listener.subsize = total
+        self._listener.subproc = await create_subprocess_exec(
+            "hatchzip",
+            "x",
+            f_path,
+            "-o",
+            t_path,
+            "--replace",
+            "-y",
+            "-q",
+            stdin=DEVNULL,
+            stdout=PIPE,
+            stderr=PIPE,
+            env={**environ, "HATCHZIP_PASSWORD": pswd} if pswd else None,
+        )
+        proc = self._listener.subproc
+        while proc.returncode is None and not self._listener.is_cancelled:
+            try:
+                await wait_for(proc.wait(), 2)
+            except TimeoutError:
+                pass
+            try:
+                done = total - await aiopath.getsize(f_path)
+            except OSError:
+                done = total
+            self._processed_bytes = done
+            self._percentage = f"{done * 100 // (total or 1)}%"
+        _, stderr = await proc.communicate()
+        self._processed_bytes = 0
+        self._percentage = "0%"
+        return proc.returncode, stderr.decode(errors="ignore").strip()
+
     async def extract(self, f_path, t_path, pswd):
+        if self._listener.is_cancelled:
+            return False
+        code, stderr = await self._hatchzip(f_path, t_path, pswd)
+        if self._listener.is_cancelled or code == -9:
+            self._listener.is_cancelled = True
+            return False
+        if code == 0:
+            return 0
+        LOGGER.warning(f"hatchzip failed ({code}): {stderr}. Using 7z: {f_path}")
+        if await aiopath.exists(f"{f_path}.hatchzip"):
+            await cmd_exec(["hatchzip", "restore", f_path, "-q"])
         cmd = [
             "7z",
             "x",
