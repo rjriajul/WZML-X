@@ -17,7 +17,12 @@ class SevenZStatus:
         self._gid = gid
         self._start_time = time()
         self._cstatus = status
-        self.engine = EngineStatus().STATUS_7Z
+
+    @property
+    def engine(self):
+        if self._obj.engine == "hatchzip":
+            return EngineStatus().STATUS_HATCHZIP
+        return EngineStatus().STATUS_7Z
 
     def gid(self):
         return self._gid

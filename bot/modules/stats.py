@@ -60,6 +60,7 @@ commands = {
         r"ffmpeg version ([\d.]+(-\w+)?).*",
     ),
     "7z": (["7z", "i"], r"7-Zip ([\d.]+)"),
+    "hatchzip": (["hatchzip", "--version"], r"hatchzip ([\d.]+)"),
     "aiohttp": (["uv", "pip", "show", "aiohttp"], r"Version: ([\d.]+)"),
     "wzgram": (["uv", "pip", "show", "wzgram"], r"Version: ([\d.]+)"),
     "gapi": (["uv", "pip", "show", "google-api-python-client"], r"Version: ([\d.]+)"),
@@ -189,6 +190,7 @@ async def get_stats(event, key="home"):
 ┠ <b>yt-dlp:</b> v{ver.get("yt-dlp", "N/A")}
 ┠ <b>ffmpeg:</b> v{ver.get("ffmpeg", "N/A")}
 ┠ <b>7z:</b> v{ver.get("7z", "N/A")}
+┠ <b>HatchZip:</b> v{ver.get("hatchzip", "N/A")}
 ┠ <b>Aiohttp:</b> v{ver.get("aiohttp", "N/A")}
 ┠ <b>WzGram:</b> v{ver.get("wzgram", "N/A")}
 ┠ <b>Google API:</b> v{ver.get("gapi", "N/A")}

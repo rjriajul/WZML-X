@@ -310,6 +310,7 @@ class SevenZ:
         self._listener = listener
         self._processed_bytes = 0
         self._percentage = "0%"
+        self.engine = "7z"
 
     @property
     def processed_bytes(self):
@@ -396,6 +397,7 @@ class SevenZ:
     async def extract(self, f_path, t_path, pswd):
         if self._listener.is_cancelled:
             return False
+        self.engine = "hatchzip"
         code, stderr = await self._hatchzip(f_path, t_path, pswd)
         if self._listener.is_cancelled or code == -9:
             self._listener.is_cancelled = True
@@ -403,6 +405,7 @@ class SevenZ:
         if code == 0:
             return 0
         LOGGER.warning(f"hatchzip failed ({code}): {stderr}. Using 7z: {f_path}")
+        self.engine = "7z"
         if await aiopath.exists(f"{f_path}.hatchzip"):
             await cmd_exec(["hatchzip", "restore", f_path, "-q"])
         cmd = [
