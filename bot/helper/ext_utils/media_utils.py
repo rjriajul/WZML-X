@@ -7,8 +7,8 @@ from aiofiles import open as aiopen
 from aiofiles.os import remove, path as aiopath, makedirs
 import json
 from asyncio import (
+    Semaphore,
     create_subprocess_exec,
-    gather,
     wait_for,
     sleep,
 )
@@ -26,6 +26,8 @@ from ...core.config_manager import BinConfig
 from .bot_utils import cmd_exec, sync_to_async
 from .files_utils import get_mime_type, is_archive, is_archive_split
 from .status_utils import time_to_seconds
+
+frame_lock = Semaphore(1)
 
 
 def get_md5_hash(up_path):
@@ -268,39 +270,40 @@ async def take_ss(video_file, ss_nb) -> bool:
         await makedirs(dirpath, exist_ok=True)
         interval = duration // (ss_nb + 1)
         cap_time = interval
-        cmds = []
-        for i in range(ss_nb):
-            output = f"{dirpath}/SS.{name}_{i:02}.png"
-            cmd = [
-                "taskset",
-                "-c",
-                f"{cores}",
-                BinConfig.FFMPEG_NAME,
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-ss",
-                f"{cap_time}",
-                "-i",
-                video_file,
-                "-q:v",
-                "1",
-                "-frames:v",
-                "1",
-                "-threads",
-                f"{threads}",
-                output,
-            ]
-            cap_time += interval
-            cmds.append(cmd_exec(cmd))
         try:
-            resutls = await wait_for(gather(*cmds), timeout=60)
-            if resutls[0][2] != 0:
-                LOGGER.error(
-                    f"Error while creating screenshots from video. Path: {video_file}. stderr: {resutls[0][1]}"
-                )
-                await rmtree(dirpath, ignore_errors=True)
-                return False
+            for i in range(ss_nb):
+                output = f"{dirpath}/SS.{name}_{i:02}.png"
+                cmd = [
+                    "taskset",
+                    "-c",
+                    f"{cores}",
+                    BinConfig.FFMPEG_NAME,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-threads",
+                    "1",
+                    "-ss",
+                    f"{cap_time}",
+                    "-i",
+                    video_file,
+                    "-q:v",
+                    "1",
+                    "-frames:v",
+                    "1",
+                    "-threads",
+                    f"{threads}",
+                    output,
+                ]
+                cap_time += interval
+                async with frame_lock:
+                    _, err, code = await wait_for(cmd_exec(cmd), timeout=60)
+                if code != 0:
+                    LOGGER.error(
+                        f"Error while creating screenshots from video. Path: {video_file}. stderr: {err}"
+                    )
+                    await rmtree(dirpath, ignore_errors=True)
+                    return False
         except Exception:
             LOGGER.error(
                 f"Error while creating screenshots from video. Path: {video_file}. Error: Timeout some issues with ffmpeg with specific arch!"
@@ -368,6 +371,8 @@ async def get_video_thumbnail(video_file, duration):
         "-hide_banner",
         "-loglevel",
         "error",
+        "-threads",
+        "1",
         "-ss",
         f"{duration}",
         "-i",
@@ -383,7 +388,8 @@ async def get_video_thumbnail(video_file, duration):
         output,
     ]
     try:
-        _, err, code = await wait_for(cmd_exec(cmd), timeout=60)
+        async with frame_lock:
+            _, err, code = await wait_for(cmd_exec(cmd), timeout=60)
         if code != 0 or not await aiopath.exists(output):
             LOGGER.error(
                 f"Error while extracting thumbnail from video. Name: {video_file} stderr: {err}"
@@ -427,7 +433,7 @@ async def get_multiple_frames_thumbnail(video_file, layout, keep_screenshots):
         "-i",
         f"{escape(dirpath)}/*.png",
         "-vf",
-        f"tile={layout},thumbnail,format=yuv420p",
+        f"scale=640:-2,tile={layout},format=yuv420p",
         "-q:v",
         "1",
         "-frames:v",
@@ -439,7 +445,8 @@ async def get_multiple_frames_thumbnail(video_file, layout, keep_screenshots):
         output,
     ]
     try:
-        _, err, code = await wait_for(cmd_exec(cmd), timeout=60)
+        async with frame_lock:
+            _, err, code = await wait_for(cmd_exec(cmd), timeout=60)
         if code != 0 or not await aiopath.exists(output):
             LOGGER.error(
                 f"Error while combining thumbnails for video. Name: {video_file} stderr: {err}"
