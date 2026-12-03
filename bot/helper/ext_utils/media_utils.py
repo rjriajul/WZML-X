@@ -373,7 +373,7 @@ async def get_video_thumbnail(video_file, duration):
         "-i",
         video_file,
         "-vf",
-        "thumbnail,format=yuv420p",
+        "thumbnail=10,format=yuv420p",
         "-q:v",
         "1",
         "-frames:v",
